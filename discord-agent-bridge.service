@@ -1,0 +1,18 @@
+[Unit]
+Description=Discord agent bridge
+After=network-online.target openmausbot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bridge
+WorkingDirectory=/opt/discord-agent-bridge
+EnvironmentFile=/opt/discord-agent-bridge/.env
+ExecStart=/usr/bin/node /opt/discord-agent-bridge/dist/index.js
+Restart=always
+RestartSec=5
+# Do not leak secrets in journal
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
