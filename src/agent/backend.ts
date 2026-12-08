@@ -14,7 +14,7 @@ export interface AgentRequest {
   /** Guild name when available. */
   guildName?: string;
   /**
-   * Optional delivery hook used by GrokBotBackend so POST /internal/reply
+   * Optional delivery hook used by callback-style backends so a reply
    * can send the Discord message (split/~1900) before generate() resolves.
    */
   deliverReply?: (text: string) => Promise<void>;

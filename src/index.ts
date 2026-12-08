@@ -1,12 +1,9 @@
 import "dotenv/config";
 import type { AgentBackend } from "./agent/backend.js";
-import { GrokBotBackend, joinUrl } from "./agent/grokBot.js";
 import { OpenAICompatibleBackend } from "./agent/openaiCompatible.js";
 import { OpenMausBotBackend } from "./agent/openmausbot.js";
 import { loadConfig } from "./config.js";
 import { startBot } from "./discord/bot.js";
-import { PendingReplyStore } from "./http/pendingReplies.js";
-import { startReplyServer } from "./http/replyServer.js";
 
 function createOpenAiBackend(config: ReturnType<typeof loadConfig>): AgentBackend {
   return new OpenAICompatibleBackend({
@@ -25,26 +22,6 @@ function createOpenAiBackend(config: ReturnType<typeof loadConfig>): AgentBacken
   });
 }
 
-async function createGrokBotBackend(config: ReturnType<typeof loadConfig>): Promise<AgentBackend> {
-  const pending = new PendingReplyStore(config.bridgeReplyToken!);
-  const replyUrl = joinUrl(config.bridgePublicUrl!, "/internal/reply");
-  const server = await startReplyServer({
-    host: config.bridgeHttpHost,
-    port: config.bridgeHttpPort,
-    pending,
-    maxTextChars: config.callbackMaxTextChars,
-  });
-  console.log(`[bridge] reply endpoint listening on ${server.host}:${server.port} path=/internal/reply`);
-  return new GrokBotBackend({
-    gatewayUrl: config.grokBotGatewayUrl!,
-    token: config.grokBotToken!,
-    agentId: config.grokBotAgentId!,
-    timeoutMs: config.grokBotTimeoutMs,
-    replyUrl,
-    pending,
-  });
-}
-
 function createOpenMausBotBackend(config: ReturnType<typeof loadConfig>): AgentBackend {
   return new OpenMausBotBackend({
     messagesUrl: config.openMausBotMessagesUrl!,
@@ -55,9 +32,6 @@ function createOpenMausBotBackend(config: ReturnType<typeof loadConfig>): AgentB
 }
 
 async function createBackend(config: ReturnType<typeof loadConfig>): Promise<AgentBackend> {
-  if (config.agentBackend === "grok-bot") {
-    return createGrokBotBackend(config);
-  }
   if (config.agentBackend === "openmausbot") {
     return createOpenMausBotBackend(config);
   }
@@ -66,17 +40,12 @@ async function createBackend(config: ReturnType<typeof loadConfig>): Promise<Age
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const grokBits =
-    config.agentBackend === "grok-bot"
-      ? ` gateway=${config.grokBotGatewayUrl} agentId=${config.grokBotAgentId} publicUrl=${config.bridgePublicUrl}`
-      : "";
   const ombBits =
     config.agentBackend === "openmausbot" ? ` messagesUrl=${config.openMausBotMessagesUrl}` : "";
   console.log(
     `[bridge] backend=${config.agentBackend}` +
       (config.model ? ` model=${config.model}` : "") +
       (config.apiBaseUrl ? ` base=${config.apiBaseUrl}` : "") +
-      grokBits +
       ombBits +
       ` soul=${config.systemPromptFile}`,
   );

@@ -45,14 +45,8 @@ describe("loadConfig", () => {
     expect(cfg.memoryMaxKeys).toBe(1_000);
     expect(cfg.rateLimitMaxKeys).toBe(10_000);
     expect(cfg.discordReplyMaxChunks).toBe(8);
-    expect(cfg.callbackMaxTextChars).toBe(15_000);
     expect(cfg.webSearchMaxCallsPerRound).toBe(2);
     expect(cfg.webSearchMaxCallsPerRequest).toBe(4);
-    expect(cfg.bridgeHttpHost).toBe("0.0.0.0");
-    expect(cfg.bridgeHttpPort).toBe(8788);
-    expect(cfg.grokBotTimeoutMs).toBe(120_000);
-    expect(cfg.grokBotGatewayUrl).toBeNull();
-    expect(cfg.bridgeReplyToken).toBeNull();
   });
 
   it("fails closed without DISCORD_BOT_TOKEN", () => {
@@ -116,73 +110,16 @@ describe("loadConfig", () => {
     ).toThrow(/OPENMAUSBOT_API_KEY/);
   });
 
-  function grokBotEnv(soul: string, overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  function baseEnv(soul: string, overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     return {
       DISCORD_BOT_TOKEN: "tok",
       SYSTEM_PROMPT_FILE: soul,
-      AGENT_BACKEND: "grok-bot",
-      GROK_BOT_GATEWAY_URL: "http://127.0.0.1:1340",
-      GROK_BOT_TOKEN: "gw-token",
-      GROK_BOT_AGENT_ID: "agent-from-env",
-      BRIDGE_PUBLIC_URL: "http://bridge.example:8788",
-      BRIDGE_REPLY_TOKEN: "reply-token",
+      AGENT_BACKEND: "openmausbot",
+      OPENMAUSBOT_MESSAGES_URL: "http://127.0.0.1:8800/hooks/api/bots/x/messages",
+      OPENMAUSBOT_API_KEY: "k",
       ...overrides,
     };
   }
-
-  it("allows grok-bot backend without OpenAI API settings when gateway vars are set", () => {
-    const soul = writeSoul();
-    const cfg = loadConfig({
-      ...grokBotEnv(soul),
-      DISCORD_ALLOW_ALL_USERS: "true",
-    });
-    expect(cfg.agentBackend).toBe("grok-bot");
-    expect(cfg.allowAllUsers).toBe(true);
-    expect(cfg.allowDms).toBe(false);
-    expect(cfg.dmOnly).toBe(false);
-    expect(cfg.allowedGuilds).toEqual([]);
-    expect(cfg.grokBotGatewayUrl).toBe("http://127.0.0.1:1340");
-    expect(cfg.grokBotAgentId).toBe("agent-from-env");
-    expect(cfg.bridgePublicUrl).toBe("http://bridge.example:8788");
-    expect(cfg.bridgeHttpHost).toBe("0.0.0.0");
-    expect(cfg.bridgeHttpPort).toBe(8788);
-    expect(cfg.grokBotTimeoutMs).toBe(120_000);
-  });
-
-  it("fails closed when grok-bot required vars are missing", () => {
-    const soul = writeSoul();
-    expect(() =>
-      loadConfig({
-        DISCORD_BOT_TOKEN: "tok",
-        SYSTEM_PROMPT_FILE: soul,
-        AGENT_BACKEND: "grok-bot",
-      }),
-    ).toThrow(/GROK_BOT_GATEWAY_URL/);
-    expect(() => loadConfig(grokBotEnv(soul, { GROK_BOT_TOKEN: "" }))).toThrow(/GROK_BOT_TOKEN/);
-    expect(() => loadConfig(grokBotEnv(soul, { GROK_BOT_AGENT_ID: "" }))).toThrow(
-      /GROK_BOT_AGENT_ID/,
-    );
-    expect(() => loadConfig(grokBotEnv(soul, { BRIDGE_PUBLIC_URL: "" }))).toThrow(
-      /BRIDGE_PUBLIC_URL/,
-    );
-    expect(() => loadConfig(grokBotEnv(soul, { BRIDGE_REPLY_TOKEN: "" }))).toThrow(
-      /BRIDGE_REPLY_TOKEN/,
-    );
-  });
-
-  it("parses grok-bot timeout and bridge listen settings", () => {
-    const soul = writeSoul();
-    const cfg = loadConfig(
-      grokBotEnv(soul, {
-        GROK_BOT_TIMEOUT_MS: "90000",
-        BRIDGE_HTTP_HOST: "127.0.0.1",
-        BRIDGE_HTTP_PORT: "9090",
-      }),
-    );
-    expect(cfg.grokBotTimeoutMs).toBe(90_000);
-    expect(cfg.bridgeHttpHost).toBe("127.0.0.1");
-    expect(cfg.bridgeHttpPort).toBe(9090);
-  });
 
   it("requires ALLOW_DMS when DM_ONLY is set", () => {
     const soul = writeSoul();
@@ -190,7 +127,7 @@ describe("loadConfig", () => {
       loadConfig({
         DISCORD_BOT_TOKEN: "tok",
         SYSTEM_PROMPT_FILE: soul,
-        ...grokBotEnv(soul),
+        ...baseEnv(soul),
         DISCORD_DM_ONLY: "true",
         DISCORD_ALLOW_DMS: "false",
       }),
@@ -202,7 +139,7 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       DISCORD_BOT_TOKEN: "tok",
       SYSTEM_PROMPT_FILE: soul,
-      ...grokBotEnv(soul),
+      ...baseEnv(soul),
       DISCORD_ALLOW_ALL_USERS: "true",
       DISCORD_ALLOWED_GUILDS: "g1, g2",
       DISCORD_ALLOW_DMS: "true",
@@ -216,22 +153,20 @@ describe("loadConfig", () => {
   it("parses hardening bounds and rejects invalid values", () => {
     const soul = writeSoul();
     const cfg = loadConfig({
-      ...grokBotEnv(soul),
+      ...baseEnv(soul),
       MEMORY_MAX_KEYS: "25",
       RATE_LIMIT_MAX_KEYS: "50",
       DISCORD_REPLY_MAX_CHUNKS: "6",
-      CALLBACK_MAX_TEXT_CHARS: "12000",
       WEB_SEARCH_MAX_CALLS_PER_ROUND: "1",
       WEB_SEARCH_MAX_CALLS_PER_REQUEST: "3",
     });
     expect(cfg.memoryMaxKeys).toBe(25);
     expect(cfg.rateLimitMaxKeys).toBe(50);
     expect(cfg.discordReplyMaxChunks).toBe(6);
-    expect(cfg.callbackMaxTextChars).toBe(12_000);
     expect(cfg.webSearchMaxCallsPerRound).toBe(1);
     expect(cfg.webSearchMaxCallsPerRequest).toBe(3);
 
-    expect(() => loadConfig(grokBotEnv(soul, { DISCORD_REPLY_MAX_CHUNKS: "0" }))).toThrow(
+    expect(() => loadConfig(baseEnv(soul, { DISCORD_REPLY_MAX_CHUNKS: "0" }))).toThrow(
       /DISCORD_REPLY_MAX_CHUNKS/,
     );
   });
