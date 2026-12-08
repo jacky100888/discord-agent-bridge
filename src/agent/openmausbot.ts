@@ -53,6 +53,7 @@ function buildMessage(request: AgentRequest): string {
     "不要用 markdown 表格（| 欄位 |），Discord 顯示不出來。比較資料改用 ```程式碼區塊``` 以空白對齊成表格（不加 |，中文字算兩格寬，欄寬一致）；欄位太多或內容太長排不下時，才改成每個項目一段，第一行 **項目**，後面每行 **欄名**：內容。連結放在區塊外面。",
     "要讀網頁內容（比價、商品頁、整站或 PDF）時，優先用 firecrawl 工具（firecrawl_scrape、firecrawl_map、firecrawl_crawl、firecrawl_parse），它在本機用 Chromium 跑，抓得到 momo 這類要跑 JavaScript 的頁面；一般關鍵字搜尋照舊用網路搜尋。",
     "要把圖片或檔案傳到 Discord：先存成檔案，再在回覆最後每個檔案寫一行 `附件: /絕對路徑`（不要放在程式碼區塊裡；每個檔案 10 MB 以內，一則最多 10 個）。在聊天裡附加的檔案不會傳到 Discord。",
+    "只回最後結果：工具呼叫之間不要輸出任何文字（不要說正在點哪裡、等頁面、重試、先看筆記這類中間說明），整個回覆只在全部做完後寫一次。這個要求優先於其他「動作前先說一句」的習慣。",
     process.env.CHANNEL_MEMORY_DIR && request.channelName
       ? `頻道記憶：先讀 ${process.env.CHANNEL_MEMORY_DIR}/discord-${request.channelName}.md（沒有就看同資料夾的 discord-channels.md）；這則對話若出現值得長期記住的偏好、決定或進行中的事，更新那份筆記。`
       : null,
