@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { loadVoiceConfig, type VoiceConfig } from "./voice/config.js";
 
-export type AgentBackendKind = "openai" | "openmausbot";
+export type AgentBackendKind = "openai" | "grok-bot" | "openmausbot";
 
 export interface Config {
+  voice: VoiceConfig;
   discordToken: string;
   allowedRoles: string[];
   allowAllUsers: boolean;
@@ -37,10 +39,19 @@ export interface Config {
   rateLimitWindowMs: number;
   rateLimitMaxKeys: number;
   discordReplyMaxChunks: number;
+  callbackMaxTextChars: number;
   webSearchMaxCallsPerRound: number;
   webSearchMaxCallsPerRequest: number;
   braveApiKey: string | null;
   tavilyApiKey: string | null;
+  grokBotGatewayUrl: string | null;
+  grokBotToken: string | null;
+  grokBotAgentId: string | null;
+  grokBotTimeoutMs: number;
+  bridgeHttpHost: string;
+  bridgeHttpPort: number;
+  bridgePublicUrl: string | null;
+  bridgeReplyToken: string | null;
   openMausBotMessagesUrl: string | null;
   openMausBotApiKey: string | null;
   openMausBotWaitSeconds: number;
@@ -101,10 +112,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const agentBackendRaw = (env.AGENT_BACKEND?.trim() || "openai").toLowerCase();
   if (
     agentBackendRaw !== "openai" &&
+    agentBackendRaw !== "grok-bot" &&
     agentBackendRaw !== "openmausbot"
   ) {
     throw new Error(
-      `AGENT_BACKEND must be "openai" or "openmausbot", got: ${agentBackendRaw}`,
+      `AGENT_BACKEND must be "openai", "grok-bot", or "openmausbot", got: ${agentBackendRaw}`,
     );
   }
   const agentBackend = agentBackendRaw as AgentBackendKind;
@@ -123,10 +135,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
 ## Runtime identity
 - You are served through an OpenAI-compatible API as model \`${model}\`.
-- When asked which model/product you are, answer with that model id (e.g. the model via OpenRouter if the id is under \`x-ai/\`).
+- When asked which model/product you are, answer with that model id (e.g. Grok via OpenRouter if the id is under \`x-ai/\`).
 - Do not claim to be ChatGPT, OpenAI, or any other vendor unless the model id actually is that product.`;
   }
 
+  const grokBotGatewayUrl = env.GROK_BOT_GATEWAY_URL?.trim() || null;
+  const grokBotToken = env.GROK_BOT_TOKEN?.trim() || null;
+  const grokBotAgentId = env.GROK_BOT_AGENT_ID?.trim() || null;
+  const grokBotTimeoutMs = parseNumber(env.GROK_BOT_TIMEOUT_MS, 120_000);
+  const bridgeHttpHost = env.BRIDGE_HTTP_HOST?.trim() || "0.0.0.0";
+  const bridgeHttpPort = parseNumber(env.BRIDGE_HTTP_PORT, 8788);
+  const bridgePublicUrl = env.BRIDGE_PUBLIC_URL?.trim() || null;
+  const bridgeReplyToken = env.BRIDGE_REPLY_TOKEN?.trim() || null;
 
   const openMausBotMessagesUrl = env.OPENMAUSBOT_MESSAGES_URL?.trim() || null;
   const openMausBotApiKey = env.OPENMAUSBOT_API_KEY?.trim() || null;
@@ -159,6 +179,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
   }
 
+  if (agentBackend === "grok-bot") {
+    if (!grokBotGatewayUrl) {
+      throw new Error("GROK_BOT_GATEWAY_URL is required when AGENT_BACKEND=grok-bot");
+    }
+    if (!grokBotToken) {
+      throw new Error("GROK_BOT_TOKEN is required when AGENT_BACKEND=grok-bot");
+    }
+    if (!grokBotAgentId) {
+      throw new Error("GROK_BOT_AGENT_ID is required when AGENT_BACKEND=grok-bot");
+    }
+    if (!bridgePublicUrl) {
+      throw new Error("BRIDGE_PUBLIC_URL is required when AGENT_BACKEND=grok-bot");
+    }
+    if (!bridgeReplyToken) {
+      throw new Error("BRIDGE_REPLY_TOKEN is required when AGENT_BACKEND=grok-bot");
+    }
+    if (grokBotTimeoutMs <= 0) {
+      throw new Error("GROK_BOT_TIMEOUT_MS must be a positive number");
+    }
+    if (!Number.isInteger(bridgeHttpPort) || bridgeHttpPort < 1 || bridgeHttpPort > 65535) {
+      throw new Error("BRIDGE_HTTP_PORT must be an integer between 1 and 65535");
+    }
+  }
 
   const allowDms = parseBool(env.DISCORD_ALLOW_DMS, false);
   const dmOnly = parseBool(env.DISCORD_DM_ONLY, false);
@@ -167,6 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   return {
+    voice: loadVoiceConfig(env),
     discordToken,
     allowedRoles: parseCsvIds(env.DISCORD_ALLOWED_ROLES),
     allowAllUsers: parseBool(env.DISCORD_ALLOW_ALL_USERS, false),
@@ -205,6 +249,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       8,
       "DISCORD_REPLY_MAX_CHUNKS",
     ),
+    callbackMaxTextChars: parsePositiveInteger(
+      env.CALLBACK_MAX_TEXT_CHARS,
+      15_000,
+      "CALLBACK_MAX_TEXT_CHARS",
+    ),
     webSearchMaxCallsPerRound: parsePositiveInteger(
       env.WEB_SEARCH_MAX_CALLS_PER_ROUND,
       2,
@@ -217,6 +266,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ),
     braveApiKey: env.BRAVE_API_KEY?.trim() || null,
     tavilyApiKey: env.TAVILY_API_KEY?.trim() || null,
+    grokBotGatewayUrl,
+    grokBotToken,
+    grokBotAgentId,
+    grokBotTimeoutMs,
+    bridgeHttpHost,
+    bridgeHttpPort,
+    bridgePublicUrl,
+    bridgeReplyToken,
     openMausBotMessagesUrl,
     openMausBotApiKey,
     openMausBotWaitSeconds,
