@@ -1,10 +1,10 @@
 {
   "name": "discord-agent-bridge",
   "version": "0.1.0",
-  "description": "Discord ↔ OpenMausBot bridge with long-task progress ack and pluggable AgentBackend",
+  "description": "Open-source Discord ↔ Grok Bot connector (gateway bridge + pluggable AgentBackend)",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "main": "dist/index.js",
   "scripts": {
@@ -22,8 +22,10 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@discordjs/voice": "0.19.2",
     "discord.js": "^14.16.3",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "opusscript": "0.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
