@@ -34,6 +34,7 @@ export class Reconciler {
     private emptyMs: number,
     private room: string,
     private now = () => Date.now(),
+    private onReady?: () => void,
   ) {}
   selfChanged(id: string | null) {
     if (id === this.room) {
@@ -144,6 +145,7 @@ export class Reconciler {
         this.joinBy = this.resumeBy = undefined;
         this.gateway.start();
         console.info("[voice] ready");
+        this.onReady?.();
       }
       if (emptyBy !== Infinity) this.schedule(emptyBy);
       return;
