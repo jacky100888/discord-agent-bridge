@@ -36,7 +36,22 @@ function messagesBase(messagesUrl: string): string {
   return messagesUrl.replace(/\/+$/, "").replace(/\/messages$/i, "");
 }
 
-function buildMessage(request: AgentRequest): string {
+export function buildMessage(request: AgentRequest): string {
+  if (request.mode === "voice") {
+    return `（來自 Discord 語音頻道，經 discord-agent-bridge；下面是語音辨識結果，可能有錯字或同音字）
+伺服器: ${request.guildName}
+語音頻道: ${request.channelName}
+說話者: ${request.authorDisplayName}
+
+你的回覆會被轉成語音唸給頻道裡的人聽：
+- 用繁體中文口語回答，三句以內、一百字以內，先講結論。
+- 不要用 markdown、表格、清單符號、程式碼、網址、表情符號，也不要附檔案。
+- 只輸出最後要唸出來的話，不要輸出工具過程或中間說明。
+- 聽不懂或辨識結果不合理時，直接請對方再說一次。
+- 語音指令不做刪除、付款、對外發送這類不可逆動作，請對方改到文字頻道下指令。
+
+${request.content}`;
+  }
   const contextLines = [
     request.guildName ? `伺服器: ${request.guildName}` : null,
     request.channelName ? `頻道: #${request.channelName}` : null,
@@ -54,8 +69,8 @@ function buildMessage(request: AgentRequest): string {
     "要讀網頁內容（比價、商品頁、整站或 PDF）時，優先用 firecrawl 工具（firecrawl_scrape、firecrawl_map、firecrawl_crawl、firecrawl_parse），它在本機用 Chromium 跑，抓得到 momo 這類要跑 JavaScript 的頁面；一般關鍵字搜尋照舊用網路搜尋。",
     "要把圖片或檔案傳到 Discord：先存成檔案，再在回覆最後每個檔案寫一行 `附件: /絕對路徑`（不要放在程式碼區塊裡；每個檔案 10 MB 以內，一則最多 10 個）。在聊天裡附加的檔案不會傳到 Discord。",
     "只回最後結果：工具呼叫之間不要輸出任何文字（不要說正在點哪裡、等頁面、重試、先看筆記這類中間說明），整個回覆只在全部做完後寫一次。這個要求優先於其他「動作前先說一句」的習慣。",
-    process.env.CHANNEL_MEMORY_DIR && request.channelName
-      ? `頻道記憶：先讀 ${process.env.CHANNEL_MEMORY_DIR}/discord-${request.channelName}.md（沒有就看同資料夾的 discord-channels.md）；這則對話若出現值得長期記住的偏好、決定或進行中的事，更新那份筆記。`
+    request.channelName
+      ? `頻道記憶：先讀 /home/opc/.openmausbot/workspaces/ee30b8c9-7c0a-4d18-9113-dfdc5f689721/memory/discord-${request.channelName}.md（沒有就看同資料夾的 discord-channels.md）；這則對話若出現值得長期記住的偏好、決定或進行中的事，更新那份筆記（沒有就照索引格式新建並登記到索引）。跨頻道都適用的偏好才寫進總記憶。`
       : null,
     "",
     request.content,
@@ -71,7 +86,9 @@ export class OpenMausBotBackend implements AgentBackend {
   private readonly fetchImpl: typeof fetch;
   private readonly pollIntervalMs: number;
   private readonly timeoutMs: number;
-  /** Discord conversationKey → Bot API thread id */
+  // Bound the index even if every request supplies a fresh conversation key.
+  private static readonly maxThreads = 1000;
+  /** Discord conversationKey → Bot API thread id, oldest first. */
   private readonly threads = new Map<string, string>();
 
   constructor(private readonly opts: OpenMausBotBackendOptions) {
@@ -81,6 +98,10 @@ export class OpenMausBotBackend implements AgentBackend {
   }
 
   async generate(request: AgentRequest): Promise<AgentResponse> {
+    // Defense in depth against accidental reuse of the privileged text adapter.
+    if (request.mode === "voice" || request.conversationKey.startsWith("voice:")) {
+      throw new Error("Voice requests require a tool-free responder.");
+    }
     const body: Record<string, unknown> = {
       message: buildMessage(request),
       wait: this.opts.waitSeconds,
@@ -95,7 +116,6 @@ export class OpenMausBotBackend implements AgentBackend {
     const first = await this.postMessage(body, deadline);
     if (first.thread) {
       threadId = first.thread;
-      this.threads.set(request.conversationKey, first.thread);
     }
     if (first.reply != null) {
       reply = first.reply;
@@ -108,6 +128,17 @@ export class OpenMausBotBackend implements AgentBackend {
       throw new Error("OpenMausBot returned an empty reply.");
     }
 
+    // A 202 can include a thread even though the subsequent poll fails.
+    // Commit only completed requests. Refresh recency on reuse, even if the
+    // response omitted the thread id. Never evict an active key for a timeout.
+    if (threadId && Date.now() < deadline) {
+      this.threads.delete(request.conversationKey);
+      if (this.threads.size >= OpenMausBotBackend.maxThreads) {
+        const oldest = this.threads.keys().next();
+        if (!oldest.done) this.threads.delete(oldest.value);
+      }
+      this.threads.set(request.conversationKey, threadId);
+    }
     return { text: reply };
   }
 
