@@ -25,7 +25,7 @@ export function attachVoice(client: Client, config: Policy & Pick<Config, "voice
       console.warn("[voice] disabled: channel or guild");
       return;
     }
-    const gateway = new DiscordGateway(room, config, c, () => loop.wake());
+    const gateway = new DiscordGateway(room, config, c, () => loop.wake(), () => loop.dismiss());
     const loop = new Reconciler(gateway, c.emptyLeaveMs, c.channelId);
     const state = (_: VoiceState, next: VoiceState) => {
       if (next.guild.id !== room.guildId) return;

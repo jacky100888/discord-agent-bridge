@@ -94,6 +94,19 @@ it("B03 last", () => {
   advance(1);
   expect(f.leaves).toBe(1);
 });
+it("dismiss stays out until the room is empty", () => {
+  const f = ready();
+  f.loop.dismiss();
+  expect(f.leaves).toBe(1);
+  f.set(1);
+  advance(5000);
+  expect(f.joins).toBe(1);
+  f.set(0);
+  advance(3000);
+  f.set(1);
+  advance(50);
+  expect(f.joins).toBe(2);
+});
 it("B04 return", () => {
   const f = ready();
   f.set(0);
