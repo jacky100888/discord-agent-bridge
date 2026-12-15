@@ -21,6 +21,7 @@ export function createDiscordClient(config: Config): Client {
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ];
+  if (config.voice?.enabled === true) intents.push(GatewayIntentBits.GuildVoiceStates);
   if (config.allowDms) {
     intents.push(GatewayIntentBits.DirectMessages);
   }
@@ -474,6 +475,15 @@ async function handleMessage(
 export async function startBot(config: Config, backend: AgentBackend): Promise<Client> {
   const client = createDiscordClient(config);
   attachMessageHandler(client, config, backend);
+  if (config.voice?.enabled === true) {
+    try {
+      const { attachVoice } = await import("../voice/index.js");
+      const { voice, allowedGuilds, allowAllUsers, allowedUsers, allowedRoles } = config;
+      attachVoice(client, { voice, allowedGuilds, allowAllUsers, allowedUsers, allowedRoles });
+    } catch {
+      console.warn("[voice] disabled: module or backend unavailable");
+    }
+  }
 
   client.once(Events.ClientReady, () => {
     console.log(`[bridge] logged in as ${client.user?.tag} (backend=${backend.name})`);
