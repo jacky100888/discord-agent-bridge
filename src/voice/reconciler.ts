@@ -5,7 +5,7 @@ export interface VoiceGateway {
     status: "none" | "joining" | "ready" | "down" | "failed";
     blocked?: string;
   };
-  join(): void;
+  join(): void | boolean;
   leave(): void;
   start(): void;
   stop(): void;
@@ -19,6 +19,7 @@ export class Reconciler {
   private dirty = false;
   private closed = false;
   private kickLatch = false;
+  private here = false;
   private expectedSelfLeave = false;
   private forceLeave = false;
   private emptySince?: number;
@@ -37,14 +38,15 @@ export class Reconciler {
     private onReady?: () => void,
   ) {}
   selfChanged(id: string | null) {
+    const wasHere = this.here;
+    this.here = id === this.room;
     if (id === this.room) {
       this.expectedSelfLeave = false;
     } else if (id === null && this.expectedSelfLeave) this.expectedSelfLeave = false;
-    else {
+    else if (wasHere) {
       this.kickLatch = true;
       this.forceLeave = true;
       console.info("[voice] kick_latch");
-      // Run teardown in the same stack, inside the single-flight guard.
     }
     this.wake();
   }
@@ -98,11 +100,12 @@ export class Reconciler {
   private tick() {
     const now = this.now();
     const { humans, self, status, blocked } = this.gateway.snapshot();
+    if (status === "ready" && self === this.room) this.here = true;
     if (!humans) {
       this.emptySince ??= now;
       this.kickLatch = false;
     } else this.emptySince = undefined;
-    if (this.forceLeave || (self && self !== this.room && !this.expectedSelfLeave)) {
+    if (this.forceLeave || (this.here && self && self !== this.room && !this.expectedSelfLeave)) {
       this.forceLeave = false;
       this.leave("moved");
       this.dirty = true;
@@ -126,9 +129,9 @@ export class Reconciler {
         }
         return this.backoff();
       }
+      if (this.gateway.join() === false) return this.schedule(now + 2000);
       this.joinBy = now + 20000;
       console.info("[voice] join");
-      this.gateway.join();
       this.dirty = true;
       return;
     }

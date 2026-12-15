@@ -138,7 +138,7 @@ export class DiscordGateway implements VoiceGateway {
     };
   }
   join() {
-    if (seat.id && seat.id !== this.room.id) return;
+    if (seat.id && seat.id !== this.room.id) return false;
     seat.id = this.room.id;
     this.failed = false;
     const conn = (this.connection = joinVoiceChannel({
@@ -155,9 +155,11 @@ export class DiscordGateway implements VoiceGateway {
       }
     });
     conn.on("stateChange", this.wake);
+    return true;
   }
   leave() {
-    if (seat.id === this.room.id) seat.id = "";
+    const held = seat.id === this.room.id;
+    if (held) seat.id = "";
     const meeting = this.meeting;
     this.meeting = undefined;
     void meeting?.finish().then((speech) => this.postSummary(speech));
@@ -165,7 +167,7 @@ export class DiscordGateway implements VoiceGateway {
     this.connection = undefined;
     conn?.off("stateChange", this.wake);
     if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) conn.destroy();
-    else if (this.self) leaveSelf(this.room.guild);
+    else if (held && this.self === this.room.id) leaveSelf(this.room.guild);
   }
   private postSummary(speech?: string) {
     const text = speech?.trim();
