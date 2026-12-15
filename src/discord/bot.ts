@@ -479,7 +479,7 @@ export async function startBot(config: Config, backend: AgentBackend): Promise<C
     try {
       const { attachVoice } = await import("../voice/index.js");
       const { voice, allowedGuilds, allowAllUsers, allowedUsers, allowedRoles } = config;
-      attachVoice(client, { voice, allowedGuilds, allowAllUsers, allowedUsers, allowedRoles });
+      attachVoice(client, { voice, allowedGuilds, allowAllUsers, allowedUsers, allowedRoles }, backend);
     } catch {
       console.warn("[voice] disabled: module or backend unavailable");
     }

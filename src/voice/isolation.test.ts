@@ -102,11 +102,18 @@ it.each([
   turn.close();
 });
 
-it("R-09 文字後端拒絕語音 mode 與遺漏 mode 的語音 key", async () => {
-  const backend = api(fetch);
-  await expect(backend.generate({ ...request("other"), mode: "voice" })).rejects.toThrow("tool-free");
-  await expect(backend.generate(request("voice:1:1:0"))).rejects.toThrow("tool-free");
-  expect(fetch).not.toHaveBeenCalled();
+it("語音交給 Discord 機器人的同一條 Bot API", async () => {
+  const fetchImpl = vi.fn(async () => Response.json({ reply: "好，我來查。", thread: "voice-thread" }));
+  const backend = api(fetchImpl);
+  const voice = await backend.generate({ ...request("voice:room:1"), mode: "voice" });
+  expect(voice.text).toBe("好，我來查。");
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
+  expect(body.message).toContain("語音辨識結果");
+  expect(body.thread).toBeUndefined();
+  await backend.generate({ ...request("voice:room:1"), mode: "voice", content: "再查一次" });
+  const second = JSON.parse(String(fetchImpl.mock.calls[1]?.[1]?.body));
+  expect(second.thread).toBe("voice-thread");
 });
 
 it("R-14 連續 1500 筆 202 後輪詢逾時，保留原有成功的對話串", async () => {

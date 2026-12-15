@@ -44,7 +44,8 @@ it("A5 ignores room text even with mention", async () => {
   expect(client.options.intents.has(I.GuildVoiceStates)).toBe(true);
   expect(spies.attach).toHaveBeenCalledOnce();
   const args = spies.attach.mock.calls[0];
-  expect(args).toHaveLength(2);
+  expect(args).toHaveLength(3);
+  expect(args[2]).toBe(backend);
   expect(Object.keys(args[1]).sort()).toEqual([
     "allowAllUsers", "allowedGuilds", "allowedRoles", "allowedUsers", "voice",
   ]);
@@ -91,7 +92,7 @@ it("A4 pre-change golden and separate voice prompt", async () => {
   expect(messages.slice(0, 2)).toEqual([golden, golden]);
   expect(messages[2]).toContain("語音頻道: C");
   expect(messages[2]).not.toContain("頻道記憶");
-  expect(messages[2]).toContain("不可逆動作");
+  expect(messages[2]).toContain("用你的記憶與工具把事情做完");
 });
 it("B defaults", () => {
   expect(loadConfig(env).voice).toEqual({
