@@ -98,6 +98,7 @@ it("B defaults", () => {
   expect(loadConfig(env).voice).toEqual({
     enabled: true,
     channelId: ROOM,
+    channelIds: [ROOM],
     apiKey: key,
     wakeWords: words.split(","),
     sttModel: "gpt-transcribe",
