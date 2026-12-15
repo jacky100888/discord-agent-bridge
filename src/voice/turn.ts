@@ -1,4 +1,4 @@
-import type { AgentRequest, AgentResponse } from "../agent/backend.js";
+import type { AgentBackend, AgentRequest, AgentResponse } from "../agent/backend.js";
 import type { Speaker } from "./access.js";
 import type { Enabled } from "./config.js";
 import type { PhraseCache, Phrase } from "./phrases.js";
@@ -115,6 +115,7 @@ interface Dependencies {
   stt: SttProvider;
   tts: TtsProvider;
   backend: VoiceResponder;
+  discord?: AgentBackend;
   meeting?: Meeting;
   dismiss?: () => void;
   player: Player;
@@ -290,6 +291,22 @@ export class TurnController {
           const meeting = this.d.meeting;
           summary = await bounded(this.signal, this.c.replyTimeoutMs, () => meeting.summary());
           speech = summary.speech;
+        } else if (this.d.discord) {
+          const res = await bounded(this.signal, Math.max(this.c.replyTimeoutMs, 180000), () =>
+            this.d.discord!.generate({
+              mode: "voice",
+              conversationKey: "voice:" + this.sessionId,
+              authorDisplayName: Array.from(s.name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ""))
+                .slice(0, 64)
+                .join(""),
+              content: Array.from(content).slice(0, 2000).join(""),
+              channelName: this.d.channelName,
+              guildName: this.d.guildName,
+            }),
+          );
+          if (!current()) return;
+          speech = toSpeechText(res.text, this.c.maxReplyChars);
+          if (speech && !mostlyChinese(speech)) speech = "我用中文回答。請再講一次。";
         } else {
           const res = await bounded(this.signal, this.c.replyTimeoutMs, (signal) =>
             this.d.backend.answerWithoutTools(

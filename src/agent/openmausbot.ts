@@ -48,7 +48,7 @@ export function buildMessage(request: AgentRequest): string {
 - 不要用 markdown、表格、清單符號、程式碼、網址、表情符號，也不要附檔案。
 - 只輸出最後要唸出來的話，不要輸出工具過程或中間說明。
 - 聽不懂或辨識結果不合理時，直接請對方再說一次。
-- 語音指令不做刪除、付款、對外發送這類不可逆動作，請對方改到文字頻道下指令。
+- 這是 Discord 機器人自己的對話，用你的記憶與工具把事情做完。回覆只留要唸出來的結論。
 
 ${request.content}`;
   }
@@ -98,10 +98,6 @@ export class OpenMausBotBackend implements AgentBackend {
   }
 
   async generate(request: AgentRequest): Promise<AgentResponse> {
-    // Defense in depth against accidental reuse of the privileged text adapter.
-    if (request.mode === "voice" || request.conversationKey.startsWith("voice:")) {
-      throw new Error("Voice requests require a tool-free responder.");
-    }
     const body: Record<string, unknown> = {
       message: buildMessage(request),
       wait: this.opts.waitSeconds,

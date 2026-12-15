@@ -10,6 +10,7 @@ import {
   type VoiceChannel,
 } from "discord.js";
 import { generateDependencyReport } from "@discordjs/voice";
+import type { AgentBackend } from "../agent/backend.js";
 import type { Config } from "../config.js";
 import type { Policy } from "./access.js";
 import { DiscordGateway, leaveSelf } from "./gateway.js";
@@ -36,7 +37,11 @@ async function postLeaveButton(room: VoiceChannel) {
   await stripButtons(room);
   await room.send({ content: "我進來了。要我離開就按下面，或說「Lulu，離開」。", components: [leaveRow()] });
 }
-export function attachVoice(client: Client, config: Policy & Pick<Config, "voice" | "allowedGuilds">) {
+export function attachVoice(
+  client: Client,
+  config: Policy & Pick<Config, "voice" | "allowedGuilds">,
+  discord?: AgentBackend,
+) {
   const c = config.voice;
   if (!c.enabled) return;
   console.info("[voice] " + generateDependencyReport().replace(/\s+/g, " "));
@@ -50,7 +55,7 @@ export function attachVoice(client: Client, config: Policy & Pick<Config, "voice
       console.warn("[voice] disabled: channel or guild");
       return;
     }
-    const gateway = new DiscordGateway(room, config, c, () => loop.wake(), () => loop.dismiss());
+    const gateway = new DiscordGateway(room, config, c, () => loop.wake(), () => loop.dismiss(), discord);
     const loop = new Reconciler(gateway, c.emptyLeaveMs, c.channelId, undefined, () => {
       void postLeaveButton(room).catch(() => console.warn("[voice] button_failed"));
     });

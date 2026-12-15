@@ -20,6 +20,7 @@ import { PhraseCache } from "./phrases.js";
 import type { VoiceGateway } from "./reconciler.js";
 import { OpenAIStt } from "./stt.js";
 import { frames, OpenAITts } from "./tts.js";
+import type { AgentBackend } from "../agent/backend.js";
 import { TurnController, type Player, OpenAIVoiceResponder } from "./turn.js";
 
 export function leaveSelf(guild: Guild) {
@@ -88,6 +89,7 @@ export class DiscordGateway implements VoiceGateway {
     private c: Enabled,
     private wake: () => void,
     private dismiss?: () => void,
+    private discord?: AgentBackend,
   ) {}
   private get self() {
     return this.room.guild.members.me?.voice.channelId ?? null;
@@ -195,6 +197,7 @@ export class DiscordGateway implements VoiceGateway {
       stt: new OpenAIStt(this.c),
       cache: this.cache,
       backend,
+      discord: this.discord,
       meeting: this.meeting,
       dismiss: () => this.dismiss?.(),
     }));
