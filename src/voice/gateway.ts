@@ -23,6 +23,8 @@ import { frames, OpenAITts } from "./tts.js";
 import type { AgentBackend } from "../agent/backend.js";
 import { TurnController, type Player, OpenAIVoiceResponder } from "./turn.js";
 
+const seat = { id: "" };
+
 export function leaveSelf(guild: Guild) {
   // Gateway opcode 4 updates only our own voice state, including stale startup sessions.
   guild.shard.send({
@@ -136,6 +138,8 @@ export class DiscordGateway implements VoiceGateway {
     };
   }
   join() {
+    if (seat.id && seat.id !== this.room.id) return;
+    seat.id = this.room.id;
     this.failed = false;
     const conn = (this.connection = joinVoiceChannel({
       channelId: this.c.channelId,
@@ -153,16 +157,26 @@ export class DiscordGateway implements VoiceGateway {
     conn.on("stateChange", this.wake);
   }
   leave() {
-    void this.meeting?.finish();
+    if (seat.id === this.room.id) seat.id = "";
+    const meeting = this.meeting;
     this.meeting = undefined;
+    void meeting?.finish().then((speech) => this.postSummary(speech));
     const conn = this.connection;
     this.connection = undefined;
     conn?.off("stateChange", this.wake);
     if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) conn.destroy();
     else if (this.self) leaveSelf(this.room.guild);
   }
-  writeNotes() {
-    return this.meeting?.writeQuiet() ?? Promise.resolve("empty" as const);
+  private postSummary(speech?: string) {
+    const text = speech?.trim();
+    if (!text) return;
+    void this.room.send({ content: text.slice(0, 1800) }).catch(() => console.warn("[voice] summary_post_failed"));
+  }
+  async writeNotes() {
+    const meeting = this.meeting;
+    const result = (await meeting?.writeQuiet()) ?? "empty";
+    if (result === "ok") this.postSummary(meeting?.announce());
+    return result;
   }
   busy() {
     return !!this.turn && this.turn.state !== "LISTENING";

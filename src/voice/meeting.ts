@@ -25,7 +25,8 @@ export class Meeting {
   private latest?: Promise<Summary>;
   private writes = Promise.resolve();
   private saved?: Summary;
-  private closing?: Promise<void>;
+  private announced = false;
+  private closing?: Promise<string | undefined>;
   private readonly start: string;
 
   constructor(
@@ -53,6 +54,13 @@ export class Meeting {
     this.entries.sort((a, b) => a.time.localeCompare(b.time));
     if (this.entries.length > 200) this.entries.shift();
     this.latest = undefined;
+    this.announced = false;
+  }
+
+  announce() {
+    if (this.announced || !this.saved) return;
+    this.announced = true;
+    return this.saved.speech;
   }
 
   summary(): Promise<Summary> {
@@ -105,7 +113,7 @@ export class Meeting {
   }
 
   finish() {
-    if (!this.entries.length) return this.closing ??= Promise.resolve();
+    if (!this.entries.length) return this.closing ??= Promise.resolve(undefined);
     this.closing ??= this.summary()
       .then((summary) => this.save(summary))
       .catch(async () => {
@@ -121,7 +129,8 @@ export class Meeting {
       .finally(() => {
         this.entries = [];
         this.latest = undefined;
-      });
+      })
+      .then(() => this.announce());
     return this.closing;
   }
 }

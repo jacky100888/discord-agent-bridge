@@ -38,7 +38,7 @@ async function stripButtons(room: VoiceChannel) {
 async function postLeaveButton(room: VoiceChannel) {
   await stripButtons(room);
   await room.send({
-    content: "我進來了。會議記錄只寫檔、不在語音裡唸。要我離開就按另一顆，或說「Lulu，離開」。",
+    content: "我進來了。會議記錄會寫在這個頻道，不在語音裡唸。要我離開就按另一顆，或說「Lulu，離開」。",
     components: [controlRow()],
   });
 }
@@ -51,19 +51,23 @@ export function attachVoice(
   if (!c.enabled) return;
   console.info("[voice] " + generateDependencyReport().replace(/\s+/g, " "));
   const init = async () => {
+    const ids = new Set(c.channelIds);
     for (const guild of client.guilds.cache.values()) {
       const id = guild.members.me?.voice.channelId;
-      if (id && id !== c.channelId) leaveSelf(guild);
+      if (id && !ids.has(id)) leaveSelf(guild);
     }
-    const room = await client.channels.fetch(c.channelId, { force: true });
-    if (!validRoom(room, config.allowedGuilds, c.channelId)) {
-      console.warn("[voice] disabled: channel or guild");
-      return;
-    }
-    const gateway = new DiscordGateway(room, config, c, () => loop.wake(), () => loop.dismiss(), discord);
-    const loop = new Reconciler(gateway, c.emptyLeaveMs, c.channelId, undefined, () => {
-      void postLeaveButton(room).catch(() => console.warn("[voice] button_failed"));
-    });
+    let started = 0;
+    for (const channelId of c.channelIds) {
+      const room = await client.channels.fetch(channelId, { force: true });
+      if (!validRoom(room, config.allowedGuilds, channelId)) {
+        console.warn("[voice] skip channel");
+        continue;
+      }
+      const voice = { ...c, channelId };
+      const gateway = new DiscordGateway(room, config, voice, () => loop.wake(), () => loop.dismiss(), discord);
+      const loop = new Reconciler(gateway, c.emptyLeaveMs, channelId, undefined, () => {
+        void postLeaveButton(room).catch(() => console.warn("[voice] button_failed"));
+      });
     const state = (_: VoiceState, next: VoiceState) => {
       if (next.guild.id !== room.guildId) return;
       if (next.id === client.user?.id) loop.selfChanged(next.channelId);
@@ -72,7 +76,7 @@ export function attachVoice(
     const timer = setInterval(loop.wake, 30000);
     timer.unref();
     const click = (interaction: Interaction) => {
-      if (!interaction.isButton() || interaction.channelId !== c.channelId) return;
+      if (!interaction.isButton() || interaction.channelId !== channelId) return;
       if (interaction.customId === NOTES_BUTTON) {
         void interaction
           .deferReply({ ephemeral: true })
@@ -80,7 +84,7 @@ export function attachVoice(
           .then((result) =>
             interaction.editReply(
               result === "ok"
-                ? "會議記錄已寫下，沒有在語音裡唸。"
+                ? "會議記錄已寫在這個頻道。"
                 : result === "empty"
                   ? "目前還沒有可記的內容。"
                   : "會議記錄沒寫成。",
@@ -96,7 +100,7 @@ export function attachVoice(
         .catch(() => {});
     };
     const deleted = (channel: { id: string }) => {
-      if (channel.id !== c.channelId) return;
+      if (channel.id !== channelId) return;
       clearInterval(timer);
       client
         .off(Events.ShardResume, loop.wake)
@@ -111,8 +115,11 @@ export function attachVoice(
       .on(Events.ClientReady, loop.wake);
     client.on(Events.VoiceStateUpdate, state).on(Events.ChannelDelete, deleted).on(Events.InteractionCreate, click);
     void stripButtons(room).catch(() => {});
-    console.info("[voice] enabled");
-    loop.wake();
+      started++;
+      console.info("[voice] enabled");
+      loop.wake();
+    }
+    if (!started) console.warn("[voice] disabled: channel or guild");
   };
   client.once(Events.ClientReady, () => {
     void init().catch(() => console.warn("[voice] disabled: initialization failed"));

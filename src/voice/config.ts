@@ -19,8 +19,18 @@ function parse(env: NodeJS.ProcessEnv) {
   }
   if (!flag("ENABLED")) return { enabled: false as const, disabledReason: "DISCORD_VOICE_ENABLED=false" };
   if (env.AGENT_BACKEND?.trim().toLowerCase() !== "openmausbot") throw "AGENT_BACKEND";
-  const channelId = value("CHANNEL_ID");
-  if (!/^\d{17,20}$/.test(channelId)) throw "CHANNEL_ID";
+  const channelIds = value("CHANNEL_ID")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (
+    !channelIds.length ||
+    channelIds.length > 8 ||
+    new Set(channelIds).size !== channelIds.length ||
+    channelIds.some((id) => !/^\d{17,20}$/.test(id))
+  )
+    throw "CHANNEL_ID";
+  const channelId = channelIds[0];
   const wakeWords = value("WAKE_WORDS", words)
     .split(",")
     .map((s) => s.trim());
@@ -40,6 +50,7 @@ function parse(env: NodeJS.ProcessEnv) {
   return {
     enabled: true as const,
     channelId,
+    channelIds,
     apiKey: value("API_KEY"),
     wakeWords,
     sttModel,
