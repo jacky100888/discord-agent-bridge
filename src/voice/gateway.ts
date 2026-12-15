@@ -87,6 +87,7 @@ export class DiscordGateway implements VoiceGateway {
     private policy: Policy,
     private c: Enabled,
     private wake: () => void,
+    private dismiss?: () => void,
   ) {}
   private get self() {
     return this.room.guild.members.me?.voice.channelId ?? null;
@@ -195,6 +196,7 @@ export class DiscordGateway implements VoiceGateway {
       cache: this.cache,
       backend,
       meeting: this.meeting,
+      dismiss: () => this.dismiss?.(),
     }));
     const captures = (this.captures = new Capture(
       this.c,

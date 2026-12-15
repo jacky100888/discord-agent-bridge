@@ -47,6 +47,12 @@ export class Reconciler {
     }
     this.wake();
   }
+  dismiss() {
+    this.kickLatch = true;
+    this.forceLeave = true;
+    console.info("[voice] dismiss");
+    this.wake();
+  }
   close() {
     this.closed = true;
     clearTimeout(this.timer);

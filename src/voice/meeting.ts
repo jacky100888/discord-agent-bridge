@@ -9,8 +9,14 @@ type Entry = { time: string; speaker: string; text: string };
 export type Summary = { speakers: string[]; speech: string };
 type Summarize = (transcript: string, signal: AbortSignal) => Promise<string>;
 
+function command(text: string) {
+  return text.normalize("NFKC").replace(/[\s\p{P}]/gu, "");
+}
 export function isSummaryCommand(text: string) {
-  return /^(?:總結|會議紀錄|會議總結)$/u.test(text.normalize("NFKC").replace(/[\s\p{P}]/gu, ""));
+  return /^(?:總結|會議紀錄|會議總結)$/u.test(command(text));
+}
+export function isLeaveCommand(text: string) {
+  return /^(?:離開|出去|先離開|你可以離開)$/u.test(command(text));
 }
 
 // The connection owns the transcript, even when its audio controller is replaced on resume.

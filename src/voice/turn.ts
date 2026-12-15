@@ -5,7 +5,7 @@ import type { PhraseCache, Phrase } from "./phrases.js";
 import { bounded, ProviderError, type SttProvider } from "./stt.js";
 import type { TtsProvider } from "./tts.js";
 import { matchWake } from "./wakeWord.js";
-import { isSummaryCommand, type Meeting, type Summary } from "./meeting.js";
+import { isLeaveCommand, isSummaryCommand, type Meeting, type Summary } from "./meeting.js";
 import { mostlyChinese, toSpeechText } from "./speech.js";
 
 export interface Player {
@@ -116,6 +116,7 @@ interface Dependencies {
   tts: TtsProvider;
   backend: VoiceResponder;
   meeting?: Meeting;
+  dismiss?: () => void;
   player: Player;
   cache: PhraseCache;
   gate: () => boolean;
@@ -246,7 +247,10 @@ export class TurnController {
     if (!text) return;
     const follow = this.armed?.id === s.id && now < this.armed.until;
     const called = matchWake(text, this.c.wakeWords);
-    const wake = follow && !isSummaryCommand(called.content) ? { matched: true, content: text } : called;
+    const wake =
+      follow && !isSummaryCommand(called.content) && !isLeaveCommand(called.content)
+        ? { matched: true, content: text }
+        : called;
     this.log("utterance user=" + s.id + " ms=" + pcm.length / 32 + " wake=" + wake.matched);
     if (this.c.debugTranscripts)
       this.log(
@@ -280,7 +284,9 @@ export class TurnController {
       let speech = "",
         fallback: Phrase = "error";
       try {
-        if (this.d.meeting && isSummaryCommand(content)) {
+        if (isLeaveCommand(content)) {
+          speech = "好，我先離開。";
+        } else if (this.d.meeting && isSummaryCommand(content)) {
           const meeting = this.d.meeting;
           summary = await bounded(this.signal, this.c.replyTimeoutMs, () => meeting.summary());
           speech = summary.speech;
@@ -330,7 +336,8 @@ export class TurnController {
       outcome = "tts_failed";
     } finally {
       if (current()) {
-        if (outcome === "ok") this.armed = { id: s.id, until: this.d.now() + this.c.followupWindowMs };
+        if (isLeaveCommand(content)) this.d.dismiss?.();
+        else if (outcome === "ok") this.armed = { id: s.id, until: this.d.now() + this.c.followupWindowMs };
         this.state = "LISTENING";
         this.log("turn_end ms=" + (this.d.now() - started) + " outcome=" + outcome);
       }
