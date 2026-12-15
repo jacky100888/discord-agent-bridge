@@ -23,8 +23,10 @@ export function validRoom(room: unknown, guilds: string[], channelId: string): r
   );
 }
 const LEAVE_BUTTON = "voice-dismiss";
-function leaveRow() {
+const NOTES_BUTTON = "voice-notes";
+function controlRow() {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(NOTES_BUTTON).setLabel("會議記錄").setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(LEAVE_BUTTON).setLabel("請 Lulu 離開").setStyle(ButtonStyle.Secondary),
   );
 }
@@ -35,7 +37,10 @@ async function stripButtons(room: VoiceChannel) {
 }
 async function postLeaveButton(room: VoiceChannel) {
   await stripButtons(room);
-  await room.send({ content: "我進來了。要我離開就按下面，或說「Lulu，離開」。", components: [leaveRow()] });
+  await room.send({
+    content: "我進來了。會議記錄只寫檔、不在語音裡唸。要我離開就按另一顆，或說「Lulu，離開」。",
+    components: [controlRow()],
+  });
 }
 export function attachVoice(
   client: Client,
@@ -67,8 +72,24 @@ export function attachVoice(
     const timer = setInterval(loop.wake, 30000);
     timer.unref();
     const click = (interaction: Interaction) => {
-      if (!interaction.isButton() || interaction.customId !== LEAVE_BUTTON || interaction.channelId !== c.channelId)
+      if (!interaction.isButton() || interaction.channelId !== c.channelId) return;
+      if (interaction.customId === NOTES_BUTTON) {
+        void interaction
+          .deferReply({ ephemeral: true })
+          .then(() => gateway.writeNotes())
+          .then((result) =>
+            interaction.editReply(
+              result === "ok"
+                ? "會議記錄已寫下，沒有在語音裡唸。"
+                : result === "empty"
+                  ? "目前還沒有可記的內容。"
+                  : "會議記錄沒寫成。",
+            ),
+          )
+          .catch(() => {});
         return;
+      }
+      if (interaction.customId !== LEAVE_BUTTON) return;
       loop.dismiss();
       void interaction
         .update({ content: "好，我先離開。人還在的時候我不會再進來。", components: [] })

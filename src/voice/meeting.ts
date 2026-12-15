@@ -74,6 +74,16 @@ export class Meeting {
     return this.latest;
   }
 
+  async writeQuiet(): Promise<"empty" | "ok" | "failed"> {
+    if (!this.entries.length) return "empty";
+    try {
+      await this.save(await this.summary());
+      return "ok";
+    } catch {
+      return "failed";
+    }
+  }
+
   save(summary: Summary) {
     // Serialize manual and leave writes. Never expose a partially written file.
     this.writes = this.writes.then(async () => {

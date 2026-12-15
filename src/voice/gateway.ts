@@ -161,6 +161,9 @@ export class DiscordGateway implements VoiceGateway {
     if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) conn.destroy();
     else if (this.self) leaveSelf(this.room.guild);
   }
+  writeNotes() {
+    return this.meeting?.writeQuiet() ?? Promise.resolve("empty" as const);
+  }
   busy() {
     return !!this.turn && this.turn.state !== "LISTENING";
   }

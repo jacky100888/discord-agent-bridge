@@ -53,6 +53,17 @@ function setup() {
   return { http, meeting, turn, hear, body, entries, play, synthesize };
 }
 
+it("會議記錄只寫檔，不朗讀，之後還能繼續記", async () => {
+  const f = setup();
+  await f.hear("週五交付第一版。", "小芳");
+  expect(await f.meeting.writeQuiet()).toBe("ok");
+  expect(f.synthesize).not.toHaveBeenCalled();
+  expect(await read()).toContain("週五交付。");
+  await f.hear("再補一點。", "小芳");
+  expect(await f.meeting.writeQuiet()).toBe("ok");
+  expect(f.synthesize).not.toHaveBeenCalled();
+  f.turn.close();
+});
 it.each(["露露，總結。", "會議紀錄，Lulu", "Lulu，會議總結！"])("%s 只朗讀無工具摘要，朗讀後只存同一份摘要", async (command) => {
   const f = setup();
   await f.hear("週五交付第一版。", "小芳");
