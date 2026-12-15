@@ -1,4 +1,14 @@
-import { ChannelType, Events, type Client, type VoiceState, type VoiceChannel } from "discord.js";
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  Events,
+  type Client,
+  type Interaction,
+  type VoiceState,
+  type VoiceChannel,
+} from "discord.js";
 import { generateDependencyReport } from "@discordjs/voice";
 import type { Config } from "../config.js";
 import type { Policy } from "./access.js";
@@ -10,6 +20,17 @@ export function validRoom(room: unknown, guilds: string[], channelId: string): r
   return (
     r?.type === ChannelType.GuildVoice && r.id === channelId && (!guilds.length || guilds.includes(r.guildId))
   );
+}
+const LEAVE_BUTTON = "voice-dismiss";
+async function ensureLeaveButton(room: VoiceChannel) {
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(LEAVE_BUTTON).setLabel("請 Lulu 離開").setStyle(ButtonStyle.Secondary),
+  );
+  const content = "要我離開語音，按下面的按鈕，或說「Lulu，離開」。";
+  const recent = await room.messages.fetch({ limit: 15 });
+  const mine = recent.find((message) => message.author.id === room.client.user?.id && message.components.length > 0);
+  if (mine) await mine.edit({ content, components: [row] });
+  else await room.send({ content, components: [row] });
 }
 export function attachVoice(client: Client, config: Policy & Pick<Config, "voice" | "allowedGuilds">) {
   const c = config.voice;
@@ -34,6 +55,14 @@ export function attachVoice(client: Client, config: Policy & Pick<Config, "voice
     };
     const timer = setInterval(loop.wake, 30000);
     timer.unref();
+    const click = (interaction: Interaction) => {
+      if (!interaction.isButton() || interaction.customId !== LEAVE_BUTTON || interaction.channelId !== c.channelId)
+        return;
+      loop.dismiss();
+      void interaction
+        .reply({ content: "好，我先離開。人還在的時候我不會再進來。", ephemeral: true })
+        .catch(() => {});
+    };
     const deleted = (channel: { id: string }) => {
       if (channel.id !== c.channelId) return;
       clearInterval(timer);
@@ -41,14 +70,15 @@ export function attachVoice(client: Client, config: Policy & Pick<Config, "voice
         .off(Events.ShardResume, loop.wake)
         .off(Events.ShardReady, loop.wake)
         .off(Events.ClientReady, loop.wake);
-      client.off(Events.VoiceStateUpdate, state).off(Events.ChannelDelete, deleted);
+      client.off(Events.VoiceStateUpdate, state).off(Events.ChannelDelete, deleted).off(Events.InteractionCreate, click);
       loop.close();
     };
     client
       .on(Events.ShardResume, loop.wake)
       .on(Events.ShardReady, loop.wake)
       .on(Events.ClientReady, loop.wake);
-    client.on(Events.VoiceStateUpdate, state).on(Events.ChannelDelete, deleted);
+    client.on(Events.VoiceStateUpdate, state).on(Events.ChannelDelete, deleted).on(Events.InteractionCreate, click);
+    void ensureLeaveButton(room).catch(() => console.warn("[voice] button_failed"));
     console.info("[voice] enabled");
     loop.wake();
   };
