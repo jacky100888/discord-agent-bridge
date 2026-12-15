@@ -36,6 +36,35 @@ function messagesBase(messagesUrl: string): string {
   return messagesUrl.replace(/\/+$/, "").replace(/\/messages$/i, "");
 }
 
+const MEMORY_DIR = "/home/opc/.openmausbot/workspaces/ee30b8c9-7c0a-4d18-9113-dfdc5f689721/memory";
+const LIFE_CHANNELS = new Set([
+  "每週家務安排",
+  "發想創意",
+  "購物",
+  "台股",
+  "旅遊",
+  "健身",
+  "法律諮詢",
+  "沙發區",
+  "家庭記帳",
+  "專案-線上祭祀",
+  "terry課程",
+  "交易策略訊號",
+]);
+
+export function memoryInstruction(channelName: string | undefined, voice: boolean): string | null {
+  if (!channelName) return null;
+  const own = `${MEMORY_DIR}/discord-${channelName}.md`;
+  if (LIFE_CHANNELS.has(channelName)) {
+    return voice
+      ? `生活語音：只讀 ${own}。不要讀其他頻道筆記，也不要把這裡的事寫進總記憶。`
+      : `頻道記憶：只讀 ${own}。不要讀其他頻道筆記，也不要把這頻道的事寫進總記憶。`;
+  }
+  return voice
+    ? `工作語音：只讀 ${own}。禁止讀取或在回答裡用到生活頻道筆記（家務、購物、旅遊、台股、健身、法律、發想、沙發區、家庭記帳）。`
+    : `頻道記憶：只讀 ${own}。這是工作頻道，禁止讀取或引用生活頻道筆記（家務、購物、旅遊、台股、健身、法律、發想、沙發區、家庭記帳），也不要讀 discord-channels.md。不要把生活內容寫進總記憶或回覆。`;
+}
+
 export function buildMessage(request: AgentRequest): string {
   if (request.mode === "voice") {
     return `（來自 Discord 語音頻道，經 discord-agent-bridge；下面是語音辨識結果，可能有錯字或同音字）
@@ -49,6 +78,7 @@ export function buildMessage(request: AgentRequest): string {
 - 只輸出最後要唸出來的話，不要輸出工具過程或中間說明。
 - 聽不懂或辨識結果不合理時，直接請對方再說一次。
 - 這是 Discord 機器人自己的對話，用你的記憶與工具把事情做完。回覆只留要唸出來的結論。
+${memoryInstruction(request.channelName, true) ?? ""}
 
 ${request.content}`;
   }
@@ -69,9 +99,7 @@ ${request.content}`;
     "要讀網頁內容（比價、商品頁、整站或 PDF）時，優先用 firecrawl 工具（firecrawl_scrape、firecrawl_map、firecrawl_crawl、firecrawl_parse），它在本機用 Chromium 跑，抓得到 momo 這類要跑 JavaScript 的頁面；一般關鍵字搜尋照舊用網路搜尋。",
     "要把圖片或檔案傳到 Discord：先存成檔案，再在回覆最後每個檔案寫一行 `附件: /絕對路徑`（不要放在程式碼區塊裡；每個檔案 10 MB 以內，一則最多 10 個）。在聊天裡附加的檔案不會傳到 Discord。",
     "只回最後結果：工具呼叫之間不要輸出任何文字（不要說正在點哪裡、等頁面、重試、先看筆記這類中間說明），整個回覆只在全部做完後寫一次。這個要求優先於其他「動作前先說一句」的習慣。",
-    request.channelName
-      ? `頻道記憶：先讀 /home/opc/.openmausbot/workspaces/ee30b8c9-7c0a-4d18-9113-dfdc5f689721/memory/discord-${request.channelName}.md（沒有就看同資料夾的 discord-channels.md）；這則對話若出現值得長期記住的偏好、決定或進行中的事，更新那份筆記（沒有就照索引格式新建並登記到索引）。跨頻道都適用的偏好才寫進總記憶。`
-      : null,
+    memoryInstruction(request.channelName, false),
     "",
     request.content,
   ].filter((line): line is string => line !== null).join("\n");
