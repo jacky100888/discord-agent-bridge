@@ -107,8 +107,14 @@ export class DiscordGateway implements VoiceGateway {
     }));
   }
   snapshot(): ReturnType<VoiceGateway["snapshot"]> {
+    const allowed = new Set(this.c.channelIds);
     for (const group of getGroups().values())
-      for (const other of group.values()) if (other !== this.connection) other.destroy();
+      for (const other of group.values()) {
+        if (other === this.connection) continue;
+        const channelId = other.joinConfig.channelId;
+        if (channelId && allowed.has(channelId)) continue;
+        other.destroy();
+      }
     this.captures?.check();
     const me = this.room.guild.members.me;
     const perms = me && this.room.permissionsFor(me);
